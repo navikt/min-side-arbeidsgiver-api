@@ -10,6 +10,7 @@ import io.ktor.client.plugins.logging.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.util.*
+import io.ktor.utils.io.ClosedReadChannelException
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Tag
 import io.micrometer.core.instrument.Timer
@@ -47,6 +48,8 @@ fun defaultHttpClient(
                     is SocketException,
                     is SocketTimeoutException,
                     is EOFException,
+                    // CIO wraps EOFException when a pooled keep-alive connection was closed by the server
+                    is ClosedReadChannelException,
                     is SSLHandshakeException,
                     is ClosedReceiveChannelException,
                         -> true
