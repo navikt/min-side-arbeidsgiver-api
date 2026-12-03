@@ -151,14 +151,12 @@ class NarmesteLederAltinnSjekk(
 }
 
 /**
- * Starter [NarmesteLederAltinnSjekk] dersom NARMESTE_LEDER_ALTINN_SJEKK=true.
+ * Starter [NarmesteLederAltinnSjekk] ved oppstart.
  * Jobben reserveres i tabellen engangsjobb, slik at kun én pod kjører den, og kun én gang.
  * Dersom jobben feiler eller avbrytes (f.eks. ved nedstenging av poden) frigis reservasjonen,
  * slik at en pod kan forsøke på nytt ved neste oppstart.
  */
 suspend fun Application.startNarmesteLederAltinnSjekk(scope: CoroutineScope) {
-    if (System.getenv("NARMESTE_LEDER_ALTINN_SJEKK") != "true") return
-
     val parallellitet = 10
     val engangsjobbRepository = dependencies.resolve<EngangsjobbRepository>()
     val sjekk = NarmesteLederAltinnSjekk(
