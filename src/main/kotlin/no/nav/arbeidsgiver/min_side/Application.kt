@@ -79,6 +79,7 @@ fun main() {
         startCleanupVarslingStatus(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
         startDeleteOldSykmeldingLoop(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
         startDelegationRequestMetrics(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
+        startNarmesteLederAltinnSjekk(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
 
         registerShutdownListener()
     }.start(wait = true)
@@ -110,6 +111,7 @@ fun Application.configureDependencies() {
     )
     dependencies {
         provide<Database> { openDatabase(databaseConfig) }
+        provide<EngangsjobbRepository>(EngangsjobbRepositoryImpl::class)
 
         provide<AuthConfig> { AuthConfig.nais }
         provide<HttpClient> { defaultHttpClient() }
