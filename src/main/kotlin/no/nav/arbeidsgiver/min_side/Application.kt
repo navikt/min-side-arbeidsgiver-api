@@ -32,6 +32,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import no.nav.arbeidsgiver.min_side.infrastruktur.*
 import no.nav.arbeidsgiver.min_side.infrastruktur.Database.Companion.openDatabase
+import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerM2MClient
+import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerM2MClientImpl
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerServiceImpl
 import no.nav.arbeidsgiver.min_side.services.digisyfo.*
@@ -77,6 +79,7 @@ fun main() {
         startCleanupVarslingStatus(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
         startDeleteOldSykmeldingLoop(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
         startDelegationRequestMetrics(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
+        startNarmesteLederAltinnSjekk(CoroutineScope(coroutineContext + Dispatchers.IO.limitedParallelism(1)))
 
         registerShutdownListener()
     }.start(wait = true)
@@ -108,6 +111,7 @@ fun Application.configureDependencies() {
     )
     dependencies {
         provide<Database> { openDatabase(databaseConfig) }
+        provide<EngangsjobbRepository>(EngangsjobbRepositoryImpl::class)
 
         provide<AuthConfig> { AuthConfig.nais }
         provide<HttpClient> { defaultHttpClient() }
@@ -119,6 +123,7 @@ fun Application.configureDependencies() {
         provide<AzureAdTokenProvider>(AzureAdAuthClient::class)
 
         provide<AltinnTilgangerService>(AltinnTilgangerServiceImpl::class)
+        provide<AltinnTilgangerM2MClient>(AltinnTilgangerM2MClientImpl::class)
 
         provide<EregClient>(EregClientImpl::class)
         provide<EregService>(EregService::class)

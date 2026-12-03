@@ -134,6 +134,31 @@ class DigisyfoRepositoryImplTest {
     }
 
     @Test
+    fun `henter distinkte koblinger mellom nærmeste leder og virksomhet`() = testApplicationWithDatabase { db ->
+        val digisyfoRepository = DigisyfoRepositoryImpl(db)
+        listOf(
+            NL(uuid1, leder1, ansatt1, vnr1),
+            NL(uuid2, leder1, ansatt2, vnr1),
+            NL(uuid3, leder1, ansatt3, vnr2),
+            NL("3608d78e-10a3-4179-9cac-000000000004", leder2, ansatt1, vnr1),
+        ).forEach {
+            digisyfoRepository.processNærmesteLederEvent(
+                NarmesteLederHendelse(UUID.fromString(it.id), it.fnrLeder, null, it.vnr, it.fnrAnsatt)
+            )
+        }
+
+        assertEquals(
+            setOf(
+                DigisyfoRepository.NærmesteLederKobling(leder1, vnr1),
+                DigisyfoRepository.NærmesteLederKobling(leder1, vnr2),
+                DigisyfoRepository.NærmesteLederKobling(leder2, vnr1),
+            ),
+            digisyfoRepository.alleNærmesteLederKoblinger().toSet()
+        )
+        assertEquals(3, digisyfoRepository.alleNærmesteLederKoblinger().size)
+    }
+
+    @Test
     fun `tilgang som nærmeste leder uten sykmeldte`() = testApplicationWithDatabase { db ->
         val lookup = db.prepareSingletonBatches(
             today = "2022-06-01",

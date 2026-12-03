@@ -280,5 +280,8 @@ private class DigisyfoRepositoryMock(val mock: Map<String, List<Virksomhetsinfo>
     override suspend fun deleteOldSykmelding(today: LocalDate) =
         TODO("Not yet implemented")
 
+    override suspend fun alleNærmesteLederKoblinger() =
+        TODO("Not yet implemented")
+
 }
 
