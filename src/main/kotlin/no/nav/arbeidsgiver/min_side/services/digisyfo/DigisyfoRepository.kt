@@ -21,16 +21,10 @@ interface DigisyfoRepository {
         val antallSykmeldte: Int = 0
     )
 
-    data class NærmesteLederKobling(
-        val nærmesteLederFnr: String,
-        val virksomhetsnummer: String,
-    )
-
     suspend fun virksomheterOgSykmeldte(nærmestelederFnr: String): List<Virksomhetsinfo>
     suspend fun processNærmesteLederEvent(hendelse: NarmesteLederHendelse)
     suspend fun processSykmeldingEvent(records: List<Pair<String?, SykmeldingHendelse?>>)
     suspend fun deleteOldSykmelding(today: LocalDate)
-    suspend fun alleNærmesteLederKoblinger(): List<NærmesteLederKobling>
 }
 
 class DigisyfoRepositoryImpl(
@@ -119,21 +113,6 @@ class DigisyfoRepositoryImpl(
         }
         expiredCounter.increment(rowsAffected.toDouble())
     }
-
-    override suspend fun alleNærmesteLederKoblinger(): List<DigisyfoRepository.NærmesteLederKobling> =
-        database.nonTransactionalExecuteQuery(
-            """
-            select distinct naermeste_leder_fnr, virksomhetsnummer
-            from naermeste_leder
-            """,
-            {},
-            {
-                DigisyfoRepository.NærmesteLederKobling(
-                    nærmesteLederFnr = it.getString("naermeste_leder_fnr"),
-                    virksomhetsnummer = it.getString("virksomhetsnummer"),
-                )
-            }
-        )
 
     override suspend fun virksomheterOgSykmeldte(nærmestelederFnr: String): List<DigisyfoRepository.Virksomhetsinfo> {
         return virksomheterOgSykmeldte(
