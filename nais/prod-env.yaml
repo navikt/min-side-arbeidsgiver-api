@@ -10,7 +10,7 @@ spec:
   resources:
     requests:
       cpu: 400m
-      memory: 256Mi
+      memory: 768Mi
     limits:
       memory: 2048Mi
   liveness:
