@@ -47,19 +47,6 @@ class AltinnTilgangerServiceImpl(
         }
     }
 
-    /**
-     * TODO:
-     * denne cachen burde vært distribuert via valkeys eller lignende for å unngå cache miss
-     * ved skalering og last balansering. I tillegg kunne vi fernet avhengighet til caffeine
-     * men da bør vi ikke bruke token som cache key. se på altinn-tilganger cache mekanisme og låne den kanskje
-     */
-    private val cache: Cache<String, AltinnTilganger> =
-        Caffeine.newBuilder()
-            .maximumSize(50000)
-            .expireAfterWrite(10, TimeUnit.MINUTES)
-            .recordStats()
-            .build()
-
     private val metadataCache: Cache<String, RessursMetadataResponse> =
         Caffeine.newBuilder()
             .maximumSize(1)
@@ -68,9 +55,7 @@ class AltinnTilgangerServiceImpl(
             .build()
 
     override suspend fun hentAltinnTilganger(token: String) =
-        cache.getOrCompute(token) {
-            hentAltinnTilgangerFraProxy(token)
-        }
+        hentAltinnTilgangerFraProxy(token)
 
     override suspend fun hentRessursMetadata(): RessursMetadataResponse =
         metadataCache.getOrCompute("all") {
