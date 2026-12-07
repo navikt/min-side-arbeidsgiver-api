@@ -59,14 +59,16 @@ class AltinnTilgangerServiceImpl(
     }
 
     /**
-     * Nøkkelen er fnr, ikke token, slik at alle kall fra samme bruker deler oppslag.
+     * Nøkkelen er fnr, ikke token. Frontend cacher TokenX-tokenet per pod, så samme bruker
+     * kommer med ett token per frontend-pod, og med token som nøkkel ville samme svar ligget
+     * i flere kopier.
      * Asynkron cache gjør at samtidige kall for samme fnr venter på ett felles oppslag.
      */
     private val tilgangerCache: AsyncCache<String, AltinnTilganger> =
         Caffeine.newBuilder()
             .maximumWeight(TILGANGER_CACHE_MAKS_BYTES)
             .weigher { _: String, tilganger: AltinnTilganger -> tilganger.estimertHeapBytes() }
-            .expireAfterWrite(5, TimeUnit.MINUTES)
+            .expireAfterWrite(10, TimeUnit.MINUTES)
             .recordStats()
             .buildAsync<String, AltinnTilganger>()
             .also { CaffeineCacheMetrics.monitor(Metrics.meterRegistry, it, "altinn_tilganger") }
