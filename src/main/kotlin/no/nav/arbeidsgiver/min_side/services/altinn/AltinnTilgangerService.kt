@@ -25,6 +25,9 @@ import no.nav.arbeidsgiver.min_side.infrastruktur.getOrCompute
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilganger.AltinnTilgang
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService.Companion.audience
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService.Companion.ingress
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 interface AltinnTilgangerService {
@@ -63,6 +66,7 @@ class AltinnTilgangerServiceImpl(
      * kommer med ett token per frontend-pod, og med token som nøkkel ville samme svar ligget
      * i flere kopier.
      * Asynkron cache gjør at samtidige kall for samme fnr venter på ett felles oppslag.
+     * Nøkkelen er hashet med et salt per pod, så fnr ikke havner i klartekst om Caffeine logger nøkkelen.
      */
     private val tilgangerCache: AsyncCache<String, AltinnTilganger> =
         Caffeine.newBuilder()
@@ -71,6 +75,8 @@ class AltinnTilgangerServiceImpl(
             .recordStats()
             .buildAsync<String, AltinnTilganger>()
             .also { CaffeineCacheMetrics.monitor(Metrics.meterRegistry, it, "altinn_tilganger") }
+
+    private val nøkkelSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
 
     private val metadataCache: Cache<String, RessursMetadataResponse> =
         Caffeine.newBuilder()
@@ -82,12 +88,13 @@ class AltinnTilgangerServiceImpl(
     override suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger {
         // Uten Job: oppslaget skal ikke avbrytes om kallet som startet det avbrytes, andre kan vente på det.
         val kontekst = currentCoroutineContext().minusKey(Job)
-        val oppslag = tilgangerCache.get(fnr) { _, _ ->
+        val nøkkel = cacheNøkkel(fnr, nøkkelSalt)
+        val oppslag = tilgangerCache.get(nøkkel) { _, _ ->
             CoroutineScope(kontekst).future { hentAltinnTilgangerFraProxy(token) }
         }
         return oppslag.await().also {
             if (it.isError) {
-                tilgangerCache.asMap().remove(fnr, oppslag)
+                tilgangerCache.asMap().remove(nøkkel, oppslag)
             }
         }
     }
@@ -144,6 +151,12 @@ class AltinnTilgangerServiceImpl(
  * av dem samtidig gir mer. Følg med på heap og cache_size{cache="altinn_tilganger"} etter utrulling.
  */
 internal const val TILGANGER_CACHE_MAKS_ANTALL = 2_000L
+
+internal fun cacheNøkkel(fnr: String, salt: ByteArray): String =
+    MessageDigest.getInstance("SHA-256")
+        .apply { update(salt) }
+        .digest(fnr.toByteArray())
+        .let { Base64.getEncoder().encodeToString(it) }
 
 @Serializable
 data class AltinnTilganger(
