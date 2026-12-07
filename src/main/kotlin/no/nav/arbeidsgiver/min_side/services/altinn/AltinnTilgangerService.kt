@@ -1,5 +1,6 @@
 package no.nav.arbeidsgiver.min_side.services.altinn
 
+import com.github.benmanes.caffeine.cache.AsyncCache
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import io.ktor.client.*
@@ -9,7 +10,14 @@ import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.future
 import kotlinx.serialization.Serializable
+import no.nav.arbeidsgiver.min_side.infrastruktur.Metrics
 import no.nav.arbeidsgiver.min_side.infrastruktur.Miljø.Companion.clusterName
 import no.nav.arbeidsgiver.min_side.infrastruktur.TokenXTokenExchanger
 import no.nav.arbeidsgiver.min_side.infrastruktur.defaultJson
@@ -25,11 +33,14 @@ interface AltinnTilgangerService {
         val ingress = "http://arbeidsgiver-altinn-tilganger.fager"
     }
 
-    suspend fun hentAltinnTilganger(token: String): AltinnTilganger
+    /**
+     * [fnr] er cachenøkkel og må være den innloggede brukeren som eier [token].
+     */
+    suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger
     suspend fun hentRessursMetadata(): RessursMetadataResponse
-    suspend fun harTilgang(orgnr: String, tjeneste: String, token: String): Boolean
-    suspend fun harOrganisasjon(orgnr: String, token: String): Boolean
-    suspend fun harRolle(orgnr: String, rolle: String, token: String): Boolean
+    suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String): Boolean
+    suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String): Boolean
+    suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String): Boolean
 }
 
 class AltinnTilgangerServiceImpl(
@@ -47,6 +58,19 @@ class AltinnTilgangerServiceImpl(
         }
     }
 
+    /**
+     * Nøkkelen er fnr, ikke token, slik at alle kall fra samme bruker deler oppslag.
+     * Asynkron cache gjør at samtidige kall for samme fnr venter på ett felles oppslag.
+     */
+    private val tilgangerCache: AsyncCache<String, AltinnTilganger> =
+        Caffeine.newBuilder()
+            .maximumWeight(TILGANGER_CACHE_MAKS_BYTES)
+            .weigher { _: String, tilganger: AltinnTilganger -> tilganger.estimertHeapBytes() }
+            .expireAfterWrite(5, TimeUnit.MINUTES)
+            .recordStats()
+            .buildAsync<String, AltinnTilganger>()
+            .also { CaffeineCacheMetrics.monitor(Metrics.meterRegistry, it, "altinn_tilganger") }
+
     private val metadataCache: Cache<String, RessursMetadataResponse> =
         Caffeine.newBuilder()
             .maximumSize(1)
@@ -54,21 +78,32 @@ class AltinnTilgangerServiceImpl(
             .recordStats()
             .build()
 
-    override suspend fun hentAltinnTilganger(token: String) =
-        hentAltinnTilgangerFraProxy(token)
+    override suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger {
+        // Uten Job: oppslaget skal ikke avbrytes om kallet som startet det avbrytes, andre kan vente på det.
+        val kontekst = currentCoroutineContext().minusKey(Job)
+        val oppslag = tilgangerCache.get(fnr) { _, _ ->
+            CoroutineScope(kontekst).future { hentAltinnTilgangerFraProxy(token) }
+        }
+        return oppslag.await().also {
+            if (it.isError) {
+                tilgangerCache.asMap().remove(fnr, oppslag)
+            }
+        }
+    }
 
     override suspend fun hentRessursMetadata(): RessursMetadataResponse =
         metadataCache.getOrCompute("all") {
             hentRessursMetadataFraProxy()
         }
 
-    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) =
-        hentAltinnTilganger(token).harTilgang(orgnr, tjeneste)
+    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harTilgang(orgnr, tjeneste)
 
-    override suspend fun harOrganisasjon(orgnr: String, token: String) = hentAltinnTilganger(token).harOrganisasjon(orgnr)
+    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harOrganisasjon(orgnr)
 
-    override suspend fun harRolle(orgnr: String, rolle: String, token: String) =
-        hentAltinnTilganger(token).harRolle(orgnr, rolle)
+    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harRolle(orgnr, rolle)
 
     private suspend fun hentAltinnTilgangerFraProxy(token: String): AltinnTilganger {
         val token = tokenExchanger.exchange(
@@ -100,6 +135,20 @@ class AltinnTilgangerServiceImpl(
         }.body()
 }
 
+
+internal const val TILGANGER_CACHE_MAKS_BYTES = 200L * 1024 * 1024
+
+/**
+ * Grovt anslag over heap-bruk etter deserialisering: hver organisasjon er et objekt med strenger,
+ * sett og map-oppføringer (cirka 1 KB), og hver tilgang finnes i tre samlinger (cirka 300 B).
+ * Brukes bare til å begrense cachens totale størrelse.
+ */
+internal fun AltinnTilganger.estimertHeapBytes(): Int {
+    val antallTilganger = orgNrTilTilganger.values.sumOf { it.size }.toLong()
+    return (orgnrFlattened.size * 1_000L + antallTilganger * 300L)
+        .coerceIn(1L, Int.MAX_VALUE.toLong())
+        .toInt()
+}
 
 @Serializable
 data class AltinnTilganger(

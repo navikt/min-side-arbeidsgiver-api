@@ -15,6 +15,7 @@ suspend fun Application.configureVarslingStatusRoutes() {
             call.respond(
                 varslingStatusService.getVarslingStatus(
                     call.receive(),
+                    innloggetBruker,
                     subjectToken
                 )
             )

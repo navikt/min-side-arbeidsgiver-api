@@ -21,8 +21,8 @@ class VarslingStatusService(
 
     val retention = 7.days
 
-    suspend fun getVarslingStatus(requestBody: VarslingStatusRequest, token: String): VarslingStatus {
-        val harTilgang = altinnTilgangerService.harOrganisasjon(requestBody.virksomhetsnummer, token)
+    suspend fun getVarslingStatus(requestBody: VarslingStatusRequest, fnr: String, token: String): VarslingStatus {
+        val harTilgang = altinnTilgangerService.harOrganisasjon(requestBody.virksomhetsnummer, fnr, token)
         if (!harTilgang) {
             return VarslingStatus(
                 status = Status.OK,

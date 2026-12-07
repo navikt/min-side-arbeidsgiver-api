@@ -5,7 +5,7 @@ import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService
 import no.nav.arbeidsgiver.min_side.services.tiltak.RefusjonStatusService.Companion.RESSURS_ID
 
 interface RefusjonStatusService {
-    suspend fun statusoversikt(token: String): List<Statusoversikt>
+    suspend fun statusoversikt(fnr: String, token: String): List<Statusoversikt>
 
     @Serializable
     data class Statusoversikt(
@@ -33,8 +33,8 @@ class RefusjonStatusServiceImpl(
     private val refusjonStatusRepository: RefusjonStatusRepository,
 ) : RefusjonStatusService {
 
-    override suspend fun statusoversikt(token: String): List<RefusjonStatusService.Statusoversikt> {
-        val orgnr = altinnTilgangerService.hentAltinnTilganger(token).tilgangTilOrgNr[RESSURS_ID] ?: emptySet()
+    override suspend fun statusoversikt(fnr: String, token: String): List<RefusjonStatusService.Statusoversikt> {
+        val orgnr = altinnTilgangerService.hentAltinnTilganger(fnr, token).tilgangTilOrgNr[RESSURS_ID] ?: emptySet()
 
         return refusjonStatusRepository
             .statusoversikt(orgnr)

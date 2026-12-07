@@ -19,7 +19,7 @@ suspend fun Application.configureAltinnTilgangerRoutes() {
 
     msaApiRouting {
         post("altinn-tilganger") {
-            val tilganger = altinnTilgangerService.hentAltinnTilganger(subjectToken)
+            val tilganger = altinnTilgangerService.hentAltinnTilganger(innloggetBruker, subjectToken)
             val ressursMetadataResponse = try {
                 altinnTilgangerService.hentRessursMetadata()
             } catch (e: Exception) {

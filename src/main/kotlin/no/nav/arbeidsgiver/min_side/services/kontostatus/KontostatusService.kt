@@ -27,9 +27,10 @@ class KontostatusService(
      */
     suspend fun getKontonummer(
         body: OppslagRequest,
+        fnr: String,
         token: String
     ): OppslagResponse? {
-        val tilganger = altinnTilgangerService.hentAltinnTilganger(token)
+        val tilganger = altinnTilgangerService.hentAltinnTilganger(fnr, token)
         if (!tilganger.harTilgang(body.orgnrForTilgangstyring, kontonummerTilgang)) {
             return null
         }

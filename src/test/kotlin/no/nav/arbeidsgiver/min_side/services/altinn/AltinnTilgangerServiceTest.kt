@@ -2,6 +2,7 @@ package no.nav.arbeidsgiver.min_side.services.altinn
 
 import io.ktor.http.*
 import io.ktor.server.request.*
+import io.ktor.server.plugins.di.*
 import io.ktor.server.response.*
 import no.nav.arbeidsgiver.min_side.infrastruktur.TokenResponse
 import no.nav.arbeidsgiver.min_side.infrastruktur.TokenXTokenExchanger
@@ -14,7 +15,13 @@ import no.nav.arbeidsgiver.min_side.services.altinn.LocalizedText
 import no.nav.arbeidsgiver.min_side.services.altinn.RessursMetadata
 import no.nav.arbeidsgiver.min_side.services.altinn.RessursMetadataResponse
 import no.nav.arbeidsgiver.min_side.services.altinn.RessursRegistryRessurs
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -44,7 +51,7 @@ class AltinnTilgangerServiceTest {
         }
     ) {
         val altinnService = resolve<AltinnTilgangerService>()
-        val tilganger = altinnService.hentAltinnTilganger("user-token")
+        val tilganger = altinnService.hentAltinnTilganger("42", "user-token")
         assertFalse(tilganger.isError)
         assertEquals(tilganger.hierarki.size, 1)
         assertEquals(
@@ -101,9 +108,9 @@ class AltinnTilgangerServiceTest {
         }
     ) {
         val altinnService = resolve<AltinnTilgangerService>()
-        assertTrue(altinnService.harRolle("910825496", "DAGL", "user-token"))
-        assertTrue(altinnService.harRolle("910825496", "HADM", "user-token"))
-        assertTrue(altinnService.harRolle("810825472", "BEST", "user-token"))
+        assertTrue(altinnService.harRolle("910825496", "DAGL", "42", "user-token"))
+        assertTrue(altinnService.harRolle("910825496", "HADM", "42", "user-token"))
+        assertTrue(altinnService.harRolle("810825472", "BEST", "42", "user-token"))
     }
 
     @Test
@@ -123,9 +130,9 @@ class AltinnTilgangerServiceTest {
         }
     ) {
         val altinnService = resolve<AltinnTilgangerService>()
-        assertFalse(altinnService.harRolle("910825496", "BEST", "user-token"))
-        assertFalse(altinnService.harRolle("810825472", "DAGL", "user-token"))
-        assertFalse(altinnService.harRolle("999999999", "DAGL", "user-token"))
+        assertFalse(altinnService.harRolle("910825496", "BEST", "42", "user-token"))
+        assertFalse(altinnService.harRolle("810825472", "DAGL", "42", "user-token"))
+        assertFalse(altinnService.harRolle("999999999", "DAGL", "42", "user-token"))
     }
 
     @Test
@@ -145,8 +152,8 @@ class AltinnTilgangerServiceTest {
         }
     ) {
         val altinnService = resolve<AltinnTilgangerService>()
-        assertFalse(altinnService.harRolle("910825496", "DAGL", "user-token"))
-        assertFalse(altinnService.harRolle("810825472", "DAGL", "user-token"))
+        assertFalse(altinnService.harRolle("910825496", "DAGL", "42", "user-token"))
+        assertFalse(altinnService.harRolle("810825472", "DAGL", "42", "user-token"))
     }
 
     @Test
@@ -190,6 +197,71 @@ class AltinnTilgangerServiceTest {
     }
 
     @Test
+    fun `cacher tilganger per fnr`() {
+        val kall = AtomicInteger(0)
+        runTestApplication(
+            externalServicesCfg = {
+                mockAltinnTilganger {
+                    kall.incrementAndGet()
+                    call.respondText(altinnTilgangerResponse, ContentType.Application.Json)
+                }
+            },
+            dependenciesCfg = { provideTilgangerServiceMedFakeTokenX() }
+        ) {
+            val altinnService = resolve<AltinnTilgangerService>()
+            altinnService.hentAltinnTilganger("11111111111", "token-1")
+            altinnService.harOrganisasjon("910825496", "11111111111", "token-2")
+            assertEquals(1, kall.get(), "samme fnr skal gi ett oppslag")
+
+            altinnService.hentAltinnTilganger("22222222222", "token-3")
+            assertEquals(2, kall.get(), "annet fnr skal gi eget oppslag")
+        }
+    }
+
+    @Test
+    fun `samtidige kall for samme fnr deler ett oppslag`() {
+        val kall = AtomicInteger(0)
+        runTestApplication(
+            externalServicesCfg = {
+                mockAltinnTilganger {
+                    kall.incrementAndGet()
+                    delay(200.milliseconds)
+                    call.respondText(altinnTilgangerResponse, ContentType.Application.Json)
+                }
+            },
+            dependenciesCfg = { provideTilgangerServiceMedFakeTokenX() }
+        ) {
+            val altinnService = resolve<AltinnTilgangerService>()
+            coroutineScope {
+                List(3) { async { altinnService.hentAltinnTilganger("11111111111", "token") } }.awaitAll()
+            }
+            assertEquals(1, kall.get())
+        }
+    }
+
+    @Test
+    fun `cacher ikke tilganger med isError`() {
+        val kall = AtomicInteger(0)
+        runTestApplication(
+            externalServicesCfg = {
+                mockAltinnTilganger {
+                    kall.incrementAndGet()
+                    call.respondText(
+                        """{"isError": true, "hierarki": [], "orgNrTilTilganger": {}, "tilgangTilOrgNr": {}}""",
+                        ContentType.Application.Json
+                    )
+                }
+            },
+            dependenciesCfg = { provideTilgangerServiceMedFakeTokenX() }
+        ) {
+            val altinnService = resolve<AltinnTilgangerService>()
+            assertTrue(altinnService.hentAltinnTilganger("11111111111", "token").isError)
+            altinnService.hentAltinnTilganger("11111111111", "token")
+            assertEquals(2, kall.get())
+        }
+    }
+
+    @Test
     fun `erIOrganisasjonstre godtar kun rot og enheter under rot`() {
         fun enhet(orgnr: String, vararg underenheter: AltinnTilgang) = AltinnTilgang(
             orgnr = orgnr,
@@ -224,6 +296,16 @@ class AltinnTilgangerServiceTest {
 
 
 //language=JSON
+private fun DependencyRegistry.provideTilgangerServiceMedFakeTokenX() {
+    provide<TokenXTokenExchanger> {
+        object : TokenXTokenExchanger {
+            override suspend fun exchange(target: String, userToken: String) =
+                TokenResponse.Success("$userToken-x", 3600)
+        }
+    }
+    provide<AltinnTilgangerService>(AltinnTilgangerServiceImpl::class)
+}
+
 private val altinnTilgangerResponse = """
     {
       "isError": false,

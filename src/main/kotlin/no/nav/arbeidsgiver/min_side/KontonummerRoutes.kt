@@ -21,6 +21,7 @@ suspend fun Application.configureKontonummerRoutes() {
             call.respond(
                 kontostatusService.getKontonummer(
                     call.receive(),
+                    innloggetBruker,
                     subjectToken
                 ) ?: HttpStatusCode.NotFound
             )

@@ -46,7 +46,7 @@ class UserInfoApiTest {
             // TODO: populate database with refusjon status records instead of mocking service
             provide<RefusjonStatusService> {
                 object : RefusjonStatusService {
-                    override suspend fun statusoversikt(token: String): List<RefusjonStatusService.Statusoversikt> {
+                    override suspend fun statusoversikt(fnr: String, token: String): List<RefusjonStatusService.Statusoversikt> {
                         require(token == "faketoken") { "Ukjent token" }
 
                         return listOf(

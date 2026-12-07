@@ -23,7 +23,7 @@ class AltinnTilgangSoknadService(
         validerResource(request.resource?.referenceId)
         val orgnr = validerTo(request.to)
 
-        if (!altinnTilgangerService.harOrganisasjon(orgnr, token)) {
+        if (!altinnTilgangerService.harOrganisasjon(orgnr, fnr, token)) {
             return null
         }
 

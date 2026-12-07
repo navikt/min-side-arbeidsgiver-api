@@ -602,12 +602,12 @@ class AltinnTilgangerApiTest {
                         ressurs = "nav_test_ressurs",
                     )
 
-                    override suspend fun hentAltinnTilganger(token: String) = tilganger
+                    override suspend fun hentAltinnTilganger(fnr: String, token: String) = tilganger
                     override suspend fun hentRessursMetadata(): RessursMetadataResponse =
                         throw Exception("metadata utilgjengelig")
-                    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) = false
-                    override suspend fun harOrganisasjon(orgnr: String, token: String) = false
-                    override suspend fun harRolle(orgnr: String, rolle: String, token: String) = false
+                    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) = false
+                    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) = false
+                    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) = false
                 }
             }
         },
