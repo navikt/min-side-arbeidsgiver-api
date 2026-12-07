@@ -138,12 +138,12 @@ class AltinnTilgangerServiceImpl(
 
 
 /**
- * Gir rundt 200 MiB med 200 KB per bruker i snitt. Målt med JOL bruker en vanlig bruker 17–165 KB,
- * mens regnskapsførere med tusenvis av virksomheter bruker 15–36 MB. Mange store brukere samtidig kan
- * derfor gi mer. Følg med på heap og cache_size{cache="altinn_tilganger"} etter utrulling.
- * Uten cache gjorde hver pod opptil 1 265 oppslag per 10 minutter (30 dager fram til 7. desember 2026).
+ * Uten cache gjorde hver pod opptil 1 265 oppslag per 10 minutter (30 dager fram til 7. desember 2026),
+ * og grensen gir plass til alle. Målt med JOL bruker en vanlig bruker 17–165 KB, altså opptil rundt
+ * 330 MB for 2 000 brukere. Regnskapsførere med tusenvis av virksomheter bruker 15–36 MB hver, så mange
+ * av dem samtidig gir mer. Følg med på heap og cache_size{cache="altinn_tilganger"} etter utrulling.
  */
-internal const val TILGANGER_CACHE_MAKS_ANTALL = 1_000L
+internal const val TILGANGER_CACHE_MAKS_ANTALL = 2_000L
 
 @Serializable
 data class AltinnTilganger(
