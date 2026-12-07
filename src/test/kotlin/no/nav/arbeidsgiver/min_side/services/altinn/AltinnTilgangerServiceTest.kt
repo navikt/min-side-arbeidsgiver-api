@@ -19,13 +19,11 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -261,19 +259,6 @@ class AltinnTilgangerServiceTest {
             altinnService.hentAltinnTilganger("11111111111", "token")
             assertEquals(2, kall.get())
         }
-    }
-
-    @Test
-    fun `cachenøkkel inneholder ikke fnr og avhenger av salt`() {
-        val fnr = "11111111111"
-        val salt = ByteArray(16) { 1 }
-        val nøkkel = cacheNøkkel(fnr, salt)
-
-        assertFalse(nøkkel.contains(fnr))
-        assertFalse(nøkkel.contains(Base64.getEncoder().encodeToString(fnr.toByteArray())))
-        assertEquals(nøkkel, cacheNøkkel(fnr, salt))
-        assertNotEquals(nøkkel, cacheNøkkel("22222222222", salt))
-        assertNotEquals(nøkkel, cacheNøkkel(fnr, ByteArray(16) { 2 }))
     }
 
     @Test

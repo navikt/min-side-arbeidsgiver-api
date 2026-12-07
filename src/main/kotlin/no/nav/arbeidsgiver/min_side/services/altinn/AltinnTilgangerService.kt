@@ -76,8 +76,6 @@ class AltinnTilgangerServiceImpl(
             .buildAsync<String, AltinnTilganger>()
             .also { CaffeineCacheMetrics.monitor(Metrics.meterRegistry, it, "altinn_tilganger") }
 
-    private val nøkkelSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
-
     private val metadataCache: Cache<String, RessursMetadataResponse> =
         Caffeine.newBuilder()
             .maximumSize(1)
@@ -88,7 +86,7 @@ class AltinnTilgangerServiceImpl(
     override suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger {
         // Uten Job: oppslaget skal ikke avbrytes om kallet som startet det avbrytes, andre kan vente på det.
         val kontekst = currentCoroutineContext().minusKey(Job)
-        val nøkkel = cacheNøkkel(fnr, nøkkelSalt)
+        val nøkkel = fnr.somCacheKey()
         val oppslag = tilgangerCache.get(nøkkel) { _, _ ->
             CoroutineScope(kontekst).future { hentAltinnTilgangerFraProxy(token) }
         }
@@ -141,6 +139,16 @@ class AltinnTilgangerServiceImpl(
             }
             accept(ContentType.Application.Json)
         }.body()
+
+    private companion object {
+        private val nøkkelSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+
+        private fun String.somCacheKey(): String =
+            MessageDigest.getInstance("SHA-256")
+                .apply { update(nøkkelSalt) }
+                .digest(toByteArray())
+                .let { Base64.getEncoder().encodeToString(it) }
+    }
 }
 
 
@@ -151,12 +159,6 @@ class AltinnTilgangerServiceImpl(
  * av dem samtidig gir mer. Følg med på heap og cache_size{cache="altinn_tilganger"} etter utrulling.
  */
 internal const val TILGANGER_CACHE_MAKS_ANTALL = 2_000L
-
-internal fun cacheNøkkel(fnr: String, salt: ByteArray): String =
-    MessageDigest.getInstance("SHA-256")
-        .apply { update(salt) }
-        .digest(fnr.toByteArray())
-        .let { Base64.getEncoder().encodeToString(it) }
 
 @Serializable
 data class AltinnTilganger(
