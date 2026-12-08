@@ -429,9 +429,9 @@ private val altinnSkalIkkeKalles = object : AltinnTilgangssoknadClient {
 }
 
 private fun altinnTilgangerMed(vararg organisasjoner: String) = object : AltinnTilgangerService {
-    override suspend fun harOrganisasjon(orgnr: String, token: String) = orgnr in organisasjoner
-    override suspend fun hentAltinnTilganger(token: String) = error("not used")
+    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) = orgnr in organisasjoner
+    override suspend fun hentAltinnTilganger(fnr: String, token: String) = error("not used")
     override suspend fun hentRessursMetadata() = error("not used")
-    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) = error("not used")
-    override suspend fun harRolle(orgnr: String, rolle: String, token: String) = error("not used")
+    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) = error("not used")
+    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) = error("not used")
 }

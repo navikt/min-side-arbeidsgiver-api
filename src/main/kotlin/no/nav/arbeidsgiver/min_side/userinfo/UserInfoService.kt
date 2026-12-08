@@ -20,7 +20,7 @@ class UserInfoService(
     suspend fun getUserInfoV3(fnr: String, token: String) = supervisorScope {
         val tilganger = async {
             runCatching {
-                altinnTilgangerService.hentAltinnTilganger(token)
+                altinnTilgangerService.hentAltinnTilganger(fnr, token)
             }
         }
 
@@ -31,7 +31,7 @@ class UserInfoService(
         }
         val refusjoner = async {
             runCatching {
-                refusjonStatusService.statusoversikt(token)
+                refusjonStatusService.statusoversikt(fnr, token)
             }
         }
         UserInfoV3.from(tilganger.await(), syfoVirksomheter.await(), refusjoner.await())

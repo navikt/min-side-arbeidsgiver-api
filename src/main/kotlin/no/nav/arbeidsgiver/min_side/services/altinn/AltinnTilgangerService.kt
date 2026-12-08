@@ -1,5 +1,6 @@
 package no.nav.arbeidsgiver.min_side.services.altinn
 
+import com.github.benmanes.caffeine.cache.AsyncCache
 import com.github.benmanes.caffeine.cache.Cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import io.ktor.client.*
@@ -9,7 +10,14 @@ import io.ktor.client.plugins.contentnegotiation.*
 import io.ktor.client.request.*
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
+import io.micrometer.core.instrument.binder.cache.CaffeineCacheMetrics
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.future.await
+import kotlinx.coroutines.future.future
 import kotlinx.serialization.Serializable
+import no.nav.arbeidsgiver.min_side.infrastruktur.Metrics
 import no.nav.arbeidsgiver.min_side.infrastruktur.Miljø.Companion.clusterName
 import no.nav.arbeidsgiver.min_side.infrastruktur.TokenXTokenExchanger
 import no.nav.arbeidsgiver.min_side.infrastruktur.defaultJson
@@ -17,6 +25,9 @@ import no.nav.arbeidsgiver.min_side.infrastruktur.getOrCompute
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilganger.AltinnTilgang
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService.Companion.audience
 import no.nav.arbeidsgiver.min_side.services.altinn.AltinnTilgangerService.Companion.ingress
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 interface AltinnTilgangerService {
@@ -25,11 +36,14 @@ interface AltinnTilgangerService {
         val ingress = "http://arbeidsgiver-altinn-tilganger.fager"
     }
 
-    suspend fun hentAltinnTilganger(token: String): AltinnTilganger
+    /**
+     * [fnr] er cachenøkkel og må være den innloggede brukeren som eier [token].
+     */
+    suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger
     suspend fun hentRessursMetadata(): RessursMetadataResponse
-    suspend fun harTilgang(orgnr: String, tjeneste: String, token: String): Boolean
-    suspend fun harOrganisasjon(orgnr: String, token: String): Boolean
-    suspend fun harRolle(orgnr: String, rolle: String, token: String): Boolean
+    suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String): Boolean
+    suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String): Boolean
+    suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String): Boolean
 }
 
 class AltinnTilgangerServiceImpl(
@@ -47,6 +61,21 @@ class AltinnTilgangerServiceImpl(
         }
     }
 
+    /**
+     * Nøkkelen er fnr, ikke token. Frontend cacher TokenX-tokenet per pod, så samme bruker
+     * kommer med ett token per frontend-pod, og med token som nøkkel ville samme svar ligget
+     * i flere kopier.
+     * Asynkron cache gjør at samtidige kall for samme fnr venter på ett felles oppslag.
+     * Nøkkelen er hashet med et salt per pod, så fnr ikke havner i klartekst om Caffeine logger nøkkelen.
+     */
+    private val tilgangerCache: AsyncCache<String, AltinnTilganger> =
+        Caffeine.newBuilder()
+            .maximumSize(TILGANGER_CACHE_MAKS_ANTALL)
+            .expireAfterWrite(10, TimeUnit.MINUTES)
+            .recordStats()
+            .buildAsync<String, AltinnTilganger>()
+            .also { CaffeineCacheMetrics.monitor(Metrics.meterRegistry, it, "altinn_tilganger") }
+
     private val metadataCache: Cache<String, RessursMetadataResponse> =
         Caffeine.newBuilder()
             .maximumSize(1)
@@ -54,21 +83,33 @@ class AltinnTilgangerServiceImpl(
             .recordStats()
             .build()
 
-    override suspend fun hentAltinnTilganger(token: String) =
-        hentAltinnTilgangerFraProxy(token)
+    override suspend fun hentAltinnTilganger(fnr: String, token: String): AltinnTilganger {
+        // Uten Job: oppslaget skal ikke avbrytes om kallet som startet det avbrytes, andre kan vente på det.
+        val kontekst = currentCoroutineContext().minusKey(Job)
+        val nøkkel = fnr.somCacheKey()
+        val oppslag = tilgangerCache.get(nøkkel) { _, _ ->
+            CoroutineScope(kontekst).future { hentAltinnTilgangerFraProxy(token) }
+        }
+        return oppslag.await().also {
+            if (it.isError) {
+                tilgangerCache.asMap().remove(nøkkel, oppslag)
+            }
+        }
+    }
 
     override suspend fun hentRessursMetadata(): RessursMetadataResponse =
         metadataCache.getOrCompute("all") {
             hentRessursMetadataFraProxy()
         }
 
-    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) =
-        hentAltinnTilganger(token).harTilgang(orgnr, tjeneste)
+    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harTilgang(orgnr, tjeneste)
 
-    override suspend fun harOrganisasjon(orgnr: String, token: String) = hentAltinnTilganger(token).harOrganisasjon(orgnr)
+    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harOrganisasjon(orgnr)
 
-    override suspend fun harRolle(orgnr: String, rolle: String, token: String) =
-        hentAltinnTilganger(token).harRolle(orgnr, rolle)
+    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) =
+        hentAltinnTilganger(fnr, token).harRolle(orgnr, rolle)
 
     private suspend fun hentAltinnTilgangerFraProxy(token: String): AltinnTilganger {
         val token = tokenExchanger.exchange(
@@ -98,8 +139,26 @@ class AltinnTilgangerServiceImpl(
             }
             accept(ContentType.Application.Json)
         }.body()
+
+    private companion object {
+        private val nøkkelSalt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+
+        private fun String.somCacheKey(): String =
+            MessageDigest.getInstance("SHA-256")
+                .apply { update(nøkkelSalt) }
+                .digest(toByteArray())
+                .let { Base64.getEncoder().encodeToString(it) }
+    }
 }
 
+
+/**
+ * Uten cache gjorde hver pod opptil 1 265 oppslag per 10 minutter (30 dager fram til 7. desember 2026),
+ * og grensen gir plass til alle. Målt med JOL bruker en vanlig bruker 17–165 KB, altså opptil rundt
+ * 330 MB for 2 000 brukere. Regnskapsførere med tusenvis av virksomheter bruker 15–36 MB hver, så mange
+ * av dem samtidig gir mer. Følg med på heap og cache_size{cache="altinn_tilganger"} etter utrulling.
+ */
+internal const val TILGANGER_CACHE_MAKS_ANTALL = 2_000L
 
 @Serializable
 data class AltinnTilganger(

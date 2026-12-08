@@ -14,9 +14,10 @@ class SykefraværstatistikkService(
 
     suspend fun getStatistikk(
         orgnr: String,
+        fnr: String,
         token: String
     ): ResponseEntity {
-        val harTilgang = altinnTilgangerService.harTilgang(orgnr, altinnRessursId, token)
+        val harTilgang = altinnTilgangerService.harTilgang(orgnr, altinnRessursId, fnr, token)
 
         return if (harTilgang) {
             val statistikk = sykefravarstatistikkRepository.virksomhetstatistikk(orgnr)?.let {

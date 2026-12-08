@@ -60,16 +60,16 @@ class KontostatusApiTest {
             provide<KontoregisterClient>(KontoregisterClientImpl::class)
             provide<AltinnTilgangerService> {
                 object : AltinnTilgangerService {
-                    override suspend fun hentAltinnTilganger(token: String) =
+                    override suspend fun hentAltinnTilganger(fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) =
+                    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harOrganisasjon(orgnr: String, token: String) =
+                    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harRolle(orgnr: String, rolle: String, token: String) =
+                    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
                     override suspend fun hentRessursMetadata(): RessursMetadataResponse =
@@ -118,16 +118,16 @@ class KontostatusApiTest {
             provide<KontoregisterClient>(KontoregisterClientImpl::class)
             provide<AltinnTilgangerService> {
                 object : AltinnTilgangerService {
-                    override suspend fun hentAltinnTilganger(token: String) =
+                    override suspend fun hentAltinnTilganger(fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harTilgang(orgnr: String, tjeneste: String, token: String) =
+                    override suspend fun harTilgang(orgnr: String, tjeneste: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harOrganisasjon(orgnr: String, token: String) =
+                    override suspend fun harOrganisasjon(orgnr: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
-                    override suspend fun harRolle(orgnr: String, rolle: String, token: String) =
+                    override suspend fun harRolle(orgnr: String, rolle: String, fnr: String, token: String) =
                         TODO("Not yet implemented")
 
                     override suspend fun hentRessursMetadata(): RessursMetadataResponse =

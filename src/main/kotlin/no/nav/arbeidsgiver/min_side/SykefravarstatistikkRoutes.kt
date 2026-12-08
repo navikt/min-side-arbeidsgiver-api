@@ -17,7 +17,7 @@ suspend fun Application.configureSykefravarstatistikkRoutes() {
                 }
 
                 else -> {
-                    val result = sykefraværstatistikkService.getStatistikk(orgnr, subjectToken)
+                    val result = sykefraværstatistikkService.getStatistikk(orgnr, innloggetBruker, subjectToken)
                     call.respond(
                         status = result.status,
                         result.body ?: ""
