@@ -42,6 +42,8 @@ jobs:
         with:
           team: fager
           tag: ${{ github.sha }}
+    outputs:
+      image: ${{ steps.gar-push.outputs.image }}
 
   deploy-dev-gcp:
     permissions:
@@ -60,7 +62,7 @@ jobs:
           team: fager
       - uses: nais/deploy/actions/deploy@427e29c94d911626a023a76f402f6dcae1f840b7 # v3
         env:
-          VAR: image=${{ steps.login.outputs.registry }}/min-side-arbeidsgiver-api:${{ github.sha }}
+          VAR: image=${{ needs.bygg.outputs.image }}
           RESOURCE: nais/dev-env.yaml
           CLUSTER: dev-gcp
 
@@ -69,7 +71,7 @@ jobs:
       contents: "read"
       id-token: "write"
     name: Deploy prod (prod-gcp)
-    needs: deploy-dev-gcp
+    needs: [bygg, deploy-dev-gcp]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
@@ -80,7 +82,7 @@ jobs:
           team: fager
       - uses: nais/deploy/actions/deploy@427e29c94d911626a023a76f402f6dcae1f840b7 # v3
         env:
-          VAR: image=${{ steps.login.outputs.registry }}/min-side-arbeidsgiver-api:${{ github.sha }}
+          VAR: image=${{ needs.bygg.outputs.image }}
           RESOURCE: nais/prod-env.yaml
           CLUSTER: prod-gcp
 
