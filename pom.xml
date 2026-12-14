@@ -16,7 +16,7 @@
         <java.version>21</java.version>
 
         <ktor_version>3.6.2</ktor_version>
-        <kotlin.version>2.4.21</kotlin.version>
+        <kotlin.version>2.5.0</kotlin.version>
         <kotlinx_coroutines_version>1.11.0</kotlinx_coroutines_version>
         <flyway_version>10.22.0</flyway_version>
     </properties>
@@ -240,7 +240,7 @@
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-surefire-plugin</artifactId>
-                <version>3.6.1</version>
+                <version>3.7.0</version>
                 <configuration>
                     <failIfNoTests>true</failIfNoTests>
                 </configuration>
