@@ -15,7 +15,7 @@
         <project.reporting.outputEncoding>UTF-8</project.reporting.outputEncoding>
         <java.version>21</java.version>
 
-        <ktor_version>3.6.2</ktor_version>
+        <ktor_version>3.6.3</ktor_version>
         <kotlin.version>2.4.21</kotlin.version>
         <kotlinx_coroutines_version>1.11.0</kotlinx_coroutines_version>
         <flyway_version>10.22.0</flyway_version>
@@ -29,7 +29,7 @@
                 -->
                 <groupId>com.fasterxml.jackson</groupId>
                 <artifactId>jackson-bom</artifactId>
-                <version>2.23.0</version>
+                <version>2.23.1</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
@@ -177,20 +177,20 @@
         <dependency>
             <groupId>ch.qos.logback</groupId>
             <artifactId>logback-classic</artifactId>
-            <version>1.6.8</version>
+            <version>1.6.10</version>
         </dependency>
 
         <!--Metrikker-->
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
-            <version>1.18.0</version>
+            <version>1.18.1</version>
         </dependency>
 
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-core</artifactId>
-            <version>1.18.0</version>
+            <version>1.18.1</version>
         </dependency>
 
         <dependency>
